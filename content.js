@@ -86,6 +86,10 @@
   // ==== CORE ACTION ====
   async function runPromptSend() {
     try {
+      // Reload the config just before sending, in case the prompt / other settings were changed
+      Object.assign(config, JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"));
+      console.log("Config prompt: ", config.prompt)
+      console.log("ALGAN WAS HERE 3!")
       // Click "New Chat"
       const newChat = document.querySelector(SELECTOR_NEW_CHAT);
       if (newChat) {
@@ -94,7 +98,7 @@
       } else {
         console.warn("New chat button not found");
       }
-
+ 
       // If Agent Mode enabled
       if (config.agentMode) {
         await new Promise(r => setTimeout(r, 1000));
@@ -125,8 +129,27 @@
       const box = document.querySelector(SELECTOR_PROMPT_BOX);
       if (box) {
         box.focus();
-        box.textContent = config.prompt || "";
-        box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+
+        const promptText = config.prompt || "";
+
+        if (box.isContentEditable) {
+          // ProseMirror expects editable text nodes, not innerHTML directly
+          box.innerHTML = ""; // clear old content
+          const p = document.createElement("p");
+          p.textContent = promptText;
+          box.appendChild(p);
+
+          // Trigger input so React/ProseMirror updates its state
+          box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        } else {
+            // Fallback for old UI (textarea)
+            const nativeSetter = Object.getOwnPropertyDescriptor(
+              window.HTMLTextAreaElement.prototype,
+              "value"
+            ).set;
+            nativeSetter.call(box, promptText);
+            box.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        }
 
         const sendBtn = document.querySelector(SELECTOR_SEND_BTN);
         if (sendBtn) {
