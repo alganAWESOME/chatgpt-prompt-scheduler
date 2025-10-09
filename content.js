@@ -6,16 +6,15 @@
   const SELECTOR_NEW_CHAT = '[data-testid="create-new-chat-button"]';
   const SELECTOR_PROMPT_BOX = '#prompt-textarea';
   const SELECTOR_SEND_BTN = '[data-testid="send-button"]';
-  const SELECTOR_AGENT_BTN1 = '[data-testid="composer-plus-btn"]'; // first agent button
+  const SELECTOR_AGENT_BTN1 = '[data-testid="composer-plus-btn"]';
 
   // ==== LOAD CONFIG ====
   let config = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
-  if (!config.times) config.times = ["", "", ""];
-  if (!config.days) config.days = [true, true, true, true, true, true, true];
-  if (!config.prompt) config.prompt = "";
+  if (!config.profiles) config.profiles = { "Default Profile": { times: ["", "", ""], days: [true, true, true, true, true, true, true], prompt: "", agentMode: false } };
+  if (!config.currentProfile) config.currentProfile = "Default Profile";
   if (config.running == null) config.running = false;
-  if (config.agentMode == null) config.agentMode = false;
 
+  const current = () => config.profiles[config.currentProfile];
   const saveConfig = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
 
   // ==== UI CREATION ====
@@ -34,6 +33,7 @@
   panel.style.maxHeight = "90vh";
   panel.style.overflowY = "auto";
 
+  const p = current();
   panel.innerHTML = `
     <h3 style="margin-top:0;font-size:16px;">ChatGPT Scheduler</h3>
     <div>
@@ -41,7 +41,7 @@
       ${[0, 1, 2]
         .map(
           i =>
-            `<input type="time" id="time${i}" value="${config.times[i] || ""}" style="width:100%;margin:2px 0;background:#222;color:#fff;border:none;padding:4px;border-radius:4px;">`
+            `<input type="time" id="time${i}" value="${p.times[i] || ""}" style="width:100%;margin:2px 0;background:#222;color:#fff;border:none;padding:4px;border-radius:4px;">`
         )
         .join("")}
     </div>
@@ -51,17 +51,27 @@
         .map(
           (d, i) =>
             `<label style="display:inline-block;margin-right:6px;">
-              <input type="checkbox" id="day${i}" ${config.days[i] ? "checked" : ""}>${d}
+              <input type="checkbox" id="day${i}" ${p.days[i] ? "checked" : ""}>${d}
             </label>`
         )
         .join("")}
     </div>
     <div style="margin-top:8px;">
       <label>Prompt:</label><br>
-      <textarea id="promptBox" rows="5" style="width:100%;background:#222;color:#fff;border:none;padding:6px;border-radius:4px;">${config.prompt}</textarea>
+      <textarea id="promptBox" rows="5" style="width:100%;background:#222;color:#fff;border:none;padding:6px;border-radius:4px;">${p.prompt}</textarea>
     </div>
     <div style="margin-top:8px;">
-      <label><input type="checkbox" id="agentMode" ${config.agentMode ? "checked" : ""}> Agent Mode</label>
+      <label><input type="checkbox" id="agentMode" ${p.agentMode ? "checked" : ""}> Agent Mode</label>
+    </div>
+    <hr style="margin:8px 0;border:0;border-top:1px solid #333;">
+    <div>
+      <label>Scheduler Profiles:</label><br>
+      <select id="profileSelect" style="width:100%;background:#222;color:#fff;border:none;padding:6px;border-radius:4px;margin-top:4px;"></select>
+      <div style="margin-top:6px;display:flex;gap:4px;">
+        <button id="newProfile" style="flex:1;background:#444;color:#fff;border:none;padding:4px;border-radius:4px;">New</button>
+        <button id="saveProfile" style="flex:1;background:#0a84ff;color:#fff;border:none;padding:4px;border-radius:4px;">Save</button>
+        <button id="deleteProfile" style="flex:1;background:#c0392b;color:#fff;border:none;padding:4px;border-radius:4px;">Del</button>
+      </div>
     </div>
     <div style="margin-top:10px;">
       <button id="toggleScheduler" style="width:100%;background:#0a84ff;color:#fff;border:none;padding:6px;border-radius:6px;">
@@ -76,28 +86,75 @@
   `;
   document.body.appendChild(panel);
 
-  // ==== EVENT HANDLERS ====
-  for (let i = 0; i < 3; i++) {
-    document.getElementById(`time${i}`).addEventListener("change", e => {
-      config.times[i] = e.target.value;
-      saveConfig();
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  // ==== PROFILE MANAGEMENT ====
+  const refreshProfileSelect = () => {
+    const select = document.getElementById("profileSelect");
+    select.innerHTML = "";
+    Object.keys(config.profiles).forEach(name => {
+      const opt = document.createElement("option");
+      opt.value = name;
+      opt.textContent = name;
+      if (name === config.currentProfile) opt.selected = true;
+      select.appendChild(opt);
     });
-  }
-  for (let i = 0; i < 7; i++) {
-    document.getElementById(`day${i}`).addEventListener("change", e => {
-      config.days[i] = e.target.checked;
-      saveConfig();
-    });
-  }
-  document.getElementById("promptBox").addEventListener("input", e => {
-    config.prompt = e.target.value;
+  };
+  refreshProfileSelect();
+
+  const loadProfile = (name) => {
+    if (!config.profiles[name]) return;
+    config.currentProfile = name;
+    const p = config.profiles[name];
+    for (let i = 0; i < 3; i++) document.getElementById(`time${i}`).value = p.times[i] || "";
+    for (let i = 0; i < 7; i++) document.getElementById(`day${i}`).checked = p.days[i];
+    document.getElementById("promptBox").value = p.prompt;
+    document.getElementById("agentMode").checked = p.agentMode;
     saveConfig();
+  };
+
+  const readUIToProfile = () => {
+    const p = config.profiles[config.currentProfile];
+    for (let i = 0; i < 3; i++) p.times[i] = document.getElementById(`time${i}`).value;
+    for (let i = 0; i < 7; i++) p.days[i] = document.getElementById(`day${i}`).checked;
+    p.prompt = document.getElementById("promptBox").value;
+    p.agentMode = document.getElementById("agentMode").checked;
+  };
+
+  document.getElementById("profileSelect").addEventListener("change", e => {
+    readUIToProfile();
+    loadProfile(e.target.value);
   });
-  document.getElementById("agentMode").addEventListener("change", e => {
-    config.agentMode = e.target.checked;
+
+  document.getElementById("newProfile").addEventListener("click", () => {
+    const name = prompt("Enter new profile name:");
+    if (!name) return;
+    if (config.profiles[name]) return alert("Profile already exists.");
+    config.profiles[name] = JSON.parse(JSON.stringify(config.profiles[config.currentProfile]));
+    config.currentProfile = name;
+    refreshProfileSelect();
+    loadProfile(name);
     saveConfig();
   });
 
+  document.getElementById("saveProfile").addEventListener("click", () => {
+    readUIToProfile();
+    saveConfig();
+    alert(`Profile "${config.currentProfile}" saved.`);
+  });
+
+  document.getElementById("deleteProfile").addEventListener("click", () => {
+    const name = config.currentProfile;
+    if (name === "Default Profile") return alert("Cannot delete Default Profile.");
+    if (!confirm(`Delete profile "${name}"?`)) return;
+    delete config.profiles[name];
+    config.currentProfile = "Default Profile";
+    refreshProfileSelect();
+    loadProfile("Default Profile");
+    saveConfig();
+  });
+
+  // ==== MAIN BUTTONS ====
   const toggleBtn = document.getElementById("toggleScheduler");
   const testBtn = document.getElementById("testScheduler");
 
@@ -117,9 +174,7 @@
     console.log("Test Scheduler completed.");
   });
 
-  // ==== UTILS ====
-  const wait = ms => new Promise(r => setTimeout(r, ms));
-
+  // ==== CORE HELPERS ====
   const click = async sel => {
     const el = document.querySelector(sel);
     if (!el) {
@@ -188,20 +243,16 @@
     return ((el.value ?? el.textContent ?? "") || "").trim().endsWith(text.slice(-Math.min(20, text.length)));
   };
 
-  // ==== AGENT MODE HANDLER ====
+  // ==== AGENT MODE ====
   const enableAgentMode = async () => {
     console.log("Activating Agent Mode...");
-
-    // Step 1: trigger first button via pointer events
-    const trigger = document.querySelector(SELECTOR_AGENT_BTN1);
-    if (!trigger) {
-      console.warn("Agent menu trigger not found");
-      return false;
-    }
-    ["pointerdown", "pointerup"].forEach(type => trigger.dispatchEvent(new PointerEvent(type, { bubbles: true })) );
+    const btn = document.querySelector(SELECTOR_AGENT_BTN1);
+    if (!btn) return console.warn("Agent menu trigger not found");
+    ["pointerdown", "pointerup"].forEach(type =>
+      btn.dispatchEvent(new PointerEvent(type, { bubbles: true }))
+    );
     await wait(5000);
 
-    // Step 2: find menu item containing "Agent mode"
     let menuItem;
     for (let tries = 0; tries < 10; tries++) {
       const menus = Array.from(document.querySelectorAll('div[role="menu"]'));
@@ -217,24 +268,19 @@
       await wait(1000);
     }
 
-    if (!menuItem) {
-      console.warn("Agent Mode menu item not found");
-      return false;
-    }
-
+    if (!menuItem) return console.warn("Agent Mode menu item not found");
     menuItem.click();
     await wait(5000);
     console.log("Agent Mode activated.");
-    return true;
   };
 
-  // ==== MAIN SEND FUNCTION ====
+  // ==== SEND PROMPT ====
   const sendPrompt = async () => {
     console.log("Attempting to send prompt...");
+    const p = current();
 
     if (!(await click(SELECTOR_NEW_CHAT))) return;
-
-    if (config.agentMode) await enableAgentMode();
+    if (p.agentMode) await enableAgentMode();
 
     let promptBox;
     for (let tries = 0; tries < 10; tries++) {
@@ -242,29 +288,17 @@
       if (promptBox) break;
       await wait(1000);
     }
-    if (!promptBox) {
-      console.warn("Prompt box not found!");
-      return;
-    }
+    if (!promptBox) return console.warn("Prompt box not found!");
 
     let ok = false;
     for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
-      ok = await ensureValueInPrompt(promptBox, config.prompt);
-      if (!ok) {
-        console.warn(`Prompt fill attempt ${attempt} failed; retrying...`);
-        await wait(1000);
-      }
+      ok = await ensureValueInPrompt(promptBox, p.prompt);
+      if (!ok) await wait(1000);
     }
-    if (!ok) {
-      console.warn("Unable to populate the prompt textbox after multiple attempts.");
-      return;
-    }
+    if (!ok) return console.warn("Unable to populate the prompt textbox.");
 
     const sendBtn = document.querySelector(SELECTOR_SEND_BTN);
-    if (!sendBtn) {
-      console.warn("Send button not found!");
-      return;
-    }
+    if (!sendBtn) return console.warn("Send button not found!");
     sendBtn.click();
     await wait(5000);
 
@@ -275,14 +309,13 @@
   const startScheduler = () => {
     const check = async () => {
       if (!config.running) return;
+      const p = current();
       const now = new Date();
-      const dayIndex = now.getDay();
-      if (!config.days[dayIndex]) return;
-
-      const current = now.toTimeString().slice(0, 5);
-      for (const t of config.times) {
-        if (t && current === t) {
-          console.log(`⏰ Running scheduled prompt at ${t}`);
+      if (!p.days[now.getDay()]) return;
+      const currentTime = now.toTimeString().slice(0, 5);
+      for (const t of p.times) {
+        if (t && currentTime === t) {
+          console.log(`⏰ Running scheduled prompt for ${config.currentProfile} at ${t}`);
           await sendPrompt();
         }
       }
