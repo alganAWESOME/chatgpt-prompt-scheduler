@@ -2,224 +2,255 @@
   // ==== CONFIG ====
   const STORAGE_KEY = "chatgptSchedulerConfig";
 
-  // Selectors (stable attributes)
+  // Selectors — replace these with your real ones if needed
   const SELECTOR_NEW_CHAT = '[data-testid="create-new-chat-button"]';
-  const SELECTOR_AGENT_BTN1 = '[data-testid="composer-plus-btn"]';
   const SELECTOR_PROMPT_BOX = '#prompt-textarea';
   const SELECTOR_SEND_BTN = '[data-testid="send-button"]';
+  // const SELECTOR_AGENT_BTN1 = '[data-testid="composer-plus-btn"]';
+  // const SELECTOR_AGENT_BTN2 = '...'; // placeholder for later
 
   // ==== LOAD CONFIG ====
   let config = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
   if (!config.times) config.times = ["", "", ""];
-  if (config.agentMode == null) config.agentMode = false;
+  if (!config.days) config.days = [true, true, true, true, true, true, true];
   if (!config.prompt) config.prompt = "";
-  if (config.running == null) config.running = true;
+  if (config.running == null) config.running = false;
+  if (config.agentMode == null) config.agentMode = false;
+
+  const saveConfig = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
 
   // ==== UI CREATION ====
   const panel = document.createElement("div");
   panel.style.position = "fixed";
-  panel.style.top = "20px";
+  panel.style.bottom = "20px";
   panel.style.right = "20px";
-  panel.style.zIndex = "99999";
-  panel.style.background = "#1e1e1e";
-  panel.style.color = "#eee";
-  panel.style.padding = "12px";
-  panel.style.border = "1px solid #444";
-  panel.style.borderRadius = "8px";
+  panel.style.zIndex = "9999";
+  panel.style.background = "#111";
+  panel.style.color = "#fff";
+  panel.style.padding = "16px";
+  panel.style.borderRadius = "12px";
+  panel.style.boxShadow = "0 0 10px rgba(0,0,0,0.4)";
   panel.style.fontFamily = "sans-serif";
-  panel.style.width = "280px";
-  panel.style.fontSize = "14px";
+  panel.style.width = "260px";
+  panel.style.maxHeight = "90vh";
+  panel.style.overflowY = "auto";
 
   panel.innerHTML = `
-    <div style="font-weight:bold; margin-bottom:8px;">Prompt Scheduler</div>
-    <label>Time 1: <input id="time1" type="time" value="${config.times[0] || ""}" style="background:#333;color:#eee;border:1px solid #555;"></label><br>
-    <label>Time 2: <input id="time2" type="time" value="${config.times[1] || ""}" style="background:#333;color:#eee;border:1px solid #555;"></label><br>
-    <label>Time 3: <input id="time3" type="time" value="${config.times[2] || ""}" style="background:#333;color:#eee;border:1px solid #555;"></label><br>
-    <label>Prompt:<br>
-      <textarea id="promptInput" rows="3" style="width:100%;background:#333;color:#eee;border:1px solid #555;">${config.prompt || ""}</textarea>
-    </label><br>
-    <label><input type="checkbox" id="agentMode"${config.agentMode ? " checked" : ""}> Agent Mode</label><br>
-    <button id="toggleRunBtn" style="margin-top:6px;width:100%;background:#444;color:#eee;border:none;padding:6px;border-radius:4px;cursor:pointer;">
-      ${config.running ? "Stop Scheduler" : "Start Scheduler"}
-    </button>
-    <button id="testRunBtn" style="margin-top:6px;width:100%;background:#555;color:#eee;border:none;padding:6px;border-radius:4px;cursor:pointer;">
-      Test Scheduler
-    </button>
-    <div id="nextRun" style="margin-top:6px;font-size:12px;color:#aaa;">Next: (calculating…)</div>
+    <h3 style="margin-top:0;font-size:16px;">ChatGPT Scheduler</h3>
+    <div>
+      <label>Time Slots:</label><br>
+      ${[0, 1, 2]
+        .map(
+          i =>
+            `<input type="time" id="time${i}" value="${config.times[i] || ""}" style="width:100%;margin:2px 0;background:#222;color:#fff;border:none;padding:4px;border-radius:4px;">`
+        )
+        .join("")}
+    </div>
+    <div style="margin-top:8px;">
+      <label>Days:</label><br>
+      ${["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]
+        .map(
+          (d, i) =>
+            `<label style="display:inline-block;margin-right:6px;">
+              <input type="checkbox" id="day${i}" ${config.days[i] ? "checked" : ""}>${d}
+            </label>`
+        )
+        .join("")}
+    </div>
+    <div style="margin-top:8px;">
+      <label>Prompt:</label><br>
+      <textarea id="promptBox" rows="5" style="width:100%;background:#222;color:#fff;border:none;padding:6px;border-radius:4px;">${config.prompt}</textarea>
+    </div>
+    <div style="margin-top:8px;">
+      <label><input type="checkbox" id="agentMode" ${config.agentMode ? "checked" : ""}> Agent Mode (coming soon)</label>
+    </div>
+    <div style="margin-top:10px;">
+      <button id="toggleScheduler" style="width:100%;background:#0a84ff;color:#fff;border:none;padding:6px;border-radius:6px;">
+        ${config.running ? "Stop Scheduler" : "Start Scheduler"}
+      </button>
+    </div>
+    <div style="margin-top:6px;">
+      <button id="testScheduler" style="width:100%;background:#555;color:#fff;border:none;padding:6px;border-radius:6px;">
+        Test Scheduler
+      </button>
+    </div>
   `;
   document.body.appendChild(panel);
 
-  // ==== UPDATE CONFIG HELPERS ====
-  function saveConfig() {
-    config.prompt = document.getElementById("promptInput").value;
-    config.times = [
-      document.getElementById("time1").value,
-      document.getElementById("time2").value,
-      document.getElementById("time3").value,
-    ];
-    config.agentMode = document.getElementById("agentMode").checked;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
-    updateNextRun();
+  // ==== EVENT HANDLERS ====
+  for (let i = 0; i < 3; i++) {
+    document.getElementById(`time${i}`).addEventListener("change", e => {
+      config.times[i] = e.target.value;
+      saveConfig();
+    });
   }
-  panel.addEventListener("input", saveConfig);
-  panel.addEventListener("change", saveConfig);
-
-  document.getElementById("toggleRunBtn").addEventListener("click", () => {
-    config.running = !config.running;
-    document.getElementById("toggleRunBtn").textContent = config.running
-      ? "Stop Scheduler"
-      : "Start Scheduler";
+  for (let i = 0; i < 7; i++) {
+    document.getElementById(`day${i}`).addEventListener("change", e => {
+      config.days[i] = e.target.checked;
+      saveConfig();
+    });
+  }
+  document.getElementById("promptBox").addEventListener("input", e => {
+    config.prompt = e.target.value;
+    saveConfig();
+  });
+  document.getElementById("agentMode").addEventListener("change", e => {
+    config.agentMode = e.target.checked;
     saveConfig();
   });
 
-  document.getElementById("testRunBtn").addEventListener("click", () => {
-    runTestMode();
+  const toggleBtn = document.getElementById("toggleScheduler");
+  const testBtn = document.getElementById("testScheduler");
+
+  toggleBtn.addEventListener("click", () => {
+    config.running = !config.running;
+    saveConfig();
+    toggleBtn.textContent = config.running ? "Stop Scheduler" : "Start Scheduler";
+    if (config.running) startScheduler();
   });
 
-  // ==== CLICK HELPERS ====
-  function pointerClick(el) {
-    ["pointerdown", "pointerup", "click"].forEach(type => {
-      el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1 }));
-    });
-  }
-
-  // ==== CORE ACTION ====
-  async function runPromptSend() {
-    try {
-      // Reload the config just before sending, in case the prompt / other settings were changed
-      Object.assign(config, JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"));
-      console.log("Config prompt: ", config.prompt)
-      console.log("ALGAN WAS HERE 3!")
-      // Click "New Chat"
-      const newChat = document.querySelector(SELECTOR_NEW_CHAT);
-      if (newChat) {
-        newChat.click();
-        console.log("New chat button clicked");
-      } else {
-        console.warn("New chat button not found");
-      }
- 
-      // If Agent Mode enabled
-      if (config.agentMode) {
-        await new Promise(r => setTimeout(r, 1000));
-
-        const btn1 = document.querySelector(SELECTOR_AGENT_BTN1);
-        if (btn1) {
-          pointerClick(btn1);
-          console.log("Agent button 1 clicked (pointer event)");
-          await new Promise(r => setTimeout(r, 500));
-
-          const btn2 = Array.from(document.querySelectorAll('[role="menuitemradio"]'))
-            .find(el => el.textContent.includes("Agent mode"));
-          if (btn2) {
-            btn2.click();
-            console.log("Agent button 2 clicked");
-          } else {
-            console.warn("Agent button 2 not found");
-          }
-        } else {
-          console.warn("Agent button 1 not found");
-        }
-      }
-
-      // Wait a bit for UI to settle
-      await new Promise(r => setTimeout(r, 1500));
-
-      // Input + send the prompt
-      const box = document.querySelector(SELECTOR_PROMPT_BOX);
-      if (box) {
-        box.focus();
-
-        const promptText = config.prompt || "";
-
-        if (box.isContentEditable) {
-          // ProseMirror expects editable text nodes, not innerHTML directly
-          box.innerHTML = ""; // clear old content
-          const p = document.createElement("p");
-          p.textContent = promptText;
-          box.appendChild(p);
-
-          // Trigger input so React/ProseMirror updates its state
-          box.dispatchEvent(new InputEvent("input", { bubbles: true }));
-        } else {
-            // Fallback for old UI (textarea)
-            const nativeSetter = Object.getOwnPropertyDescriptor(
-              window.HTMLTextAreaElement.prototype,
-              "value"
-            ).set;
-            nativeSetter.call(box, promptText);
-            box.dispatchEvent(new InputEvent("input", { bubbles: true }));
-        }
-
-        const sendBtn = document.querySelector(SELECTOR_SEND_BTN);
-        if (sendBtn) {
-          sendBtn.click();
-          console.log("Prompt sent via send button:", config.prompt);
-        } else {
-          console.warn("Send button not found");
-        }
-      } else {
-        console.warn("Prompt box not found");
-      }
-    } catch (err) {
-      console.error("Error in runPromptSend:", err);
-    }
-  }
-
-  // ==== TEST MODE (always 3 sends, 10s apart) ====
-  async function runTestMode() {
-    console.log("Running test scheduler (3 sends)...");
+  testBtn.addEventListener("click", async () => {
+    console.log("Running Test Scheduler...");
     for (let i = 0; i < 3; i++) {
-      console.log(`Starting test run ${i + 1}`);
-      await runPromptSend();
-      if (i < 2) {
-        console.log("Waiting 10s before next run...");
-        await new Promise(r => setTimeout(r, 10000));
-      }
+      await sendPrompt();
+      await wait(5000);
     }
-    console.log("Test scheduler finished");
-  }
+    console.log("Test Scheduler completed.");
+  });
 
-  // ==== NEXT RUN CALCULATION ====
-  function updateNextRun() {
-    const now = new Date();
-    const minsNow = now.getHours() * 60 + now.getMinutes();
-    let next = null;
-    for (const t of config.times) {
-      if (!t) continue;
-      const [h, m] = t.split(":").map(Number);
-      const mins = h * 60 + m;
-      if (mins > minsNow) {
-        if (next == null || mins < next) next = mins;
+  // ==== UTILS ====
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  const click = async sel => {
+    const el = document.querySelector(sel);
+    if (!el) {
+      console.warn(`Element not found: ${sel}`);
+      return false;
+    }
+    el.click();
+    await wait(5000);
+    return true;
+  };
+
+  const findVisible = (sel) => {
+    const all = Array.from(document.querySelectorAll(sel));
+    return all.find(el => {
+      const r = el.getClientRects();
+      return r && r.length && window.getComputedStyle(el).display !== "none" && !el.closest('[aria-hidden="true"]');
+    }) || null;
+  };
+
+  const setReactTextareaValue = (el, text) => {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const valueSetter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+    valueSetter?.call(el, text);
+    el.dispatchEvent(new InputEvent("input", {
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+      data: text,
+      inputType: "insertText"
+    }));
+  };
+
+  const ensureValueInPrompt = async (el, text) => {
+    el.focus();
+    await wait(100);
+    try { setReactTextareaValue(el, text); } catch (_) {}
+    await wait(5000);
+    if ((el.value ?? el.textContent ?? "").trim() === text.trim()) return true;
+
+    if (el.isContentEditable || el.getAttribute("contenteditable") === "true") {
+      el.focus();
+      document.execCommand("selectAll", false, null);
+      document.execCommand("insertText", false, text);
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true }));
+      await wait(5000);
+      const t = (el.innerText || el.textContent || "").trim();
+      if (t === text.trim() || t.endsWith(text.slice(-Math.min(20, text.length)))) return true;
+    }
+
+    if (typeof el.setRangeText === "function") {
+      el.focus();
+      el.setRangeText(text, 0, (el.value || "").length, "end");
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true }));
+      await wait(5000);
+      if ((el.value || "").trim() === text.trim()) return true;
+    }
+
+    el.focus();
+    try { setReactTextareaValue(el, ""); } catch (_) { el.value = ""; }
+    for (const ch of text) {
+      try { setReactTextareaValue(el, (el.value || "") + ch); } catch (_) { el.value = (el.value || "") + ch; }
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, data: ch, inputType: "insertText" }));
+      await wait(5);
+    }
+    await wait(5000);
+    return ((el.value ?? el.textContent ?? "") || "").trim().endsWith(text.slice(-Math.min(20, text.length)));
+  };
+
+  // ==== MAIN SEND FUNCTION ====
+  const sendPrompt = async () => {
+    console.log("Attempting to send prompt...");
+
+    if (!(await click(SELECTOR_NEW_CHAT))) return;
+
+    // (Agent mode placeholder — to be added later)
+
+    let promptBox;
+    for (let tries = 0; tries < 10; tries++) {
+      promptBox = findVisible(SELECTOR_PROMPT_BOX) || document.querySelector(SELECTOR_PROMPT_BOX);
+      if (promptBox) break;
+      await wait(1000);
+    }
+    if (!promptBox) {
+      console.warn("Prompt box not found!");
+      return;
+    }
+
+    let ok = false;
+    for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
+      ok = await ensureValueInPrompt(promptBox, config.prompt);
+      if (!ok) {
+        console.warn(`Prompt fill attempt ${attempt} failed; retrying...`);
+        await wait(1000);
       }
     }
-    const indicator = document.getElementById("nextRun");
-    if (!config.running) {
-      indicator.textContent = "Next: (scheduler stopped)";
-    } else if (next != null) {
-      const hh = String(Math.floor(next / 60)).padStart(2, "0");
-      const mm = String(next % 60).padStart(2, "0");
-      indicator.textContent = "Next: " + hh + ":" + mm;
-    } else {
-      indicator.textContent = "Next: (none today)";
+    if (!ok) {
+      console.warn("Unable to populate the prompt textbox after multiple attempts.");
+      return;
     }
-  }
-  updateNextRun();
+
+    const sendBtn = document.querySelector(SELECTOR_SEND_BTN);
+    if (!sendBtn) {
+      console.warn("Send button not found!");
+      return;
+    }
+    sendBtn.click();
+    await wait(5000);
+
+    console.log("Prompt sent successfully.");
+  };
 
   // ==== SCHEDULER ====
-  let lastRun = {};
-  setInterval(() => {
-    saveConfig();
-    if (!config.running) return;
-    const now = new Date();
-    const hhmm = now.toTimeString().slice(0, 5);
-    config.times.forEach((t, idx) => {
-      if (t && t === hhmm && lastRun[idx] !== hhmm) {
-        lastRun[idx] = hhmm;
-        console.log("Triggering scheduled run at", hhmm);
-        runPromptSend();
-        updateNextRun();
+  const startScheduler = () => {
+    const check = async () => {
+      if (!config.running) return;
+      const now = new Date();
+      const dayIndex = now.getDay();
+      if (!config.days[dayIndex]) return;
+
+      const current = now.toTimeString().slice(0, 5);
+      for (const t of config.times) {
+        if (t && current === t) {
+          console.log(`⏰ Running scheduled prompt at ${t}`);
+          await sendPrompt();
+        }
       }
-    });
-  }, 20000);
+    };
+    if (window._chatgptSchedulerInterval) clearInterval(window._chatgptSchedulerInterval);
+    window._chatgptSchedulerInterval = setInterval(check, 60 * 1000);
+  };
+
+  if (config.running) startScheduler();
 })();
