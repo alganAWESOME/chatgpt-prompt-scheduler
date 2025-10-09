@@ -2,12 +2,11 @@
   // ==== CONFIG ====
   const STORAGE_KEY = "chatgptSchedulerConfig";
 
-  // Selectors — replace these with your real ones if needed
+  // Selectors
   const SELECTOR_NEW_CHAT = '[data-testid="create-new-chat-button"]';
   const SELECTOR_PROMPT_BOX = '#prompt-textarea';
   const SELECTOR_SEND_BTN = '[data-testid="send-button"]';
-  // const SELECTOR_AGENT_BTN1 = '[data-testid="composer-plus-btn"]';
-  // const SELECTOR_AGENT_BTN2 = '...'; // placeholder for later
+  const SELECTOR_AGENT_BTN1 = '[data-testid="composer-plus-btn"]'; // first agent button
 
   // ==== LOAD CONFIG ====
   let config = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
@@ -62,7 +61,7 @@
       <textarea id="promptBox" rows="5" style="width:100%;background:#222;color:#fff;border:none;padding:6px;border-radius:4px;">${config.prompt}</textarea>
     </div>
     <div style="margin-top:8px;">
-      <label><input type="checkbox" id="agentMode" ${config.agentMode ? "checked" : ""}> Agent Mode (coming soon)</label>
+      <label><input type="checkbox" id="agentMode" ${config.agentMode ? "checked" : ""}> Agent Mode</label>
     </div>
     <div style="margin-top:10px;">
       <button id="toggleScheduler" style="width:100%;background:#0a84ff;color:#fff;border:none;padding:6px;border-radius:6px;">
@@ -189,13 +188,53 @@
     return ((el.value ?? el.textContent ?? "") || "").trim().endsWith(text.slice(-Math.min(20, text.length)));
   };
 
+  // ==== AGENT MODE HANDLER ====
+  const enableAgentMode = async () => {
+    console.log("Activating Agent Mode...");
+
+    // Step 1: trigger first button via pointer events
+    const trigger = document.querySelector(SELECTOR_AGENT_BTN1);
+    if (!trigger) {
+      console.warn("Agent menu trigger not found");
+      return false;
+    }
+    ["pointerdown", "pointerup"].forEach(type => trigger.dispatchEvent(new PointerEvent(type, { bubbles: true })) );
+    await wait(5000);
+
+    // Step 2: find menu item containing "Agent mode"
+    let menuItem;
+    for (let tries = 0; tries < 10; tries++) {
+      const menus = Array.from(document.querySelectorAll('div[role="menu"]'));
+      for (const menu of menus) {
+        const candidate = Array.from(menu.querySelectorAll("div"))
+          .find(el => el.textContent?.trim() === "Agent mode");
+        if (candidate) {
+          menuItem = candidate;
+          break;
+        }
+      }
+      if (menuItem) break;
+      await wait(1000);
+    }
+
+    if (!menuItem) {
+      console.warn("Agent Mode menu item not found");
+      return false;
+    }
+
+    menuItem.click();
+    await wait(5000);
+    console.log("Agent Mode activated.");
+    return true;
+  };
+
   // ==== MAIN SEND FUNCTION ====
   const sendPrompt = async () => {
     console.log("Attempting to send prompt...");
 
     if (!(await click(SELECTOR_NEW_CHAT))) return;
 
-    // (Agent mode placeholder — to be added later)
+    if (config.agentMode) await enableAgentMode();
 
     let promptBox;
     for (let tries = 0; tries < 10; tries++) {
